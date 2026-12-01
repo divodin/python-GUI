@@ -35,12 +35,15 @@ class LoginDokter:
             "title.TLabel",
             background= "white",
             font= ("Arial",12,"bold"),
-            padding=10
+            padding=10,
+
         )
 
         style.configure(
             "form.TEntry",
             font=("Arial",10),
+            height = 40,
+            
         )
 
     # 3. Membuat frame dan komponen
@@ -71,11 +74,11 @@ class LoginDokter:
             style="title.TLabel",
             text="Username"
         ).pack(anchor="w")
+
         self.username = ttk.Entry(
             self.main_frame,
             text="masukkan username",
-            widht=40,
-            height = 40
+            width=40
         )
         self.username.pack()
         # input password
@@ -87,6 +90,7 @@ class LoginDokter:
         self.password =ttk.Entry(
             self.main_frame,
             style="form.TEntry",
+            width=40
         )
         self.password.pack()
 
