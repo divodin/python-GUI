@@ -2,8 +2,7 @@ import tkinter as tk
 
 from config.database import Database
 from model.schema import DatabaseSchema
-from gui.dokter_dashboard import DashboardDokter
-# from gui.main_dashboard import MainDashboard
+from gui.dashboard_utama import MainDashboard
 
 
 def main():
@@ -18,7 +17,7 @@ def main():
     schema.initialize()
 
     root = tk.Tk()
-    app = DashboardDokter(root)
+    app = MainDashboard(root)
 
     root.mainloop()
 
