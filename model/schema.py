@@ -34,7 +34,9 @@ class DatabaseSchema:
             """
             CREATE TABLE IF NOT EXISTS dokter (
                 id_dokter INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-                nama_dokter VARCHAR(100) NOT NULL
+                nama_dokter VARCHAR(100) NOT NULL,
+                username VARCHAR(50) NOT NULL UNIQUE,
+                password VARCHAR(255) NOT NULL
             ) ENGINE=InnoDB
             """,
 
@@ -44,7 +46,6 @@ class DatabaseSchema:
                 id_obat BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
                 kode_obat VARCHAR(30) NOT NULL UNIQUE,
                 nama_obat VARCHAR(100) NOT NULL,
-                bentuk_obat VARCHAR(50),
                 satuan VARCHAR(30) NOT NULL,
                 dosis varchar(50),
                 status_aktif TINYINT(1) DEFAULT 1,
@@ -65,14 +66,6 @@ class DatabaseSchema:
                 keluhan TEXT NOT NULL,
                 diagnosis TEXT,
                 tindakan TEXT,
-                catatan_dokter TEXT,
-
-                status ENUM(
-                    'menunggu',
-                    'diperiksa',
-                    'selesai',
-                    'batal'
-                ) DEFAULT 'menunggu',
 
                 FOREIGN KEY (id_pasien)
                     REFERENCES pasien(id_pasien)

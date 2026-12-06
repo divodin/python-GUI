@@ -1,18 +1,24 @@
 
 import tkinter as tk
 from tkinter import ttk, messagebox
+from dao.loginDAO import Pasien
+from gui.dokter_menu import DashboardDokter
+
 
 class LoginDokter:
 
     # 1. Inisialisasi aplikasi
-    def __init__(self, root):
-        self.root = root
+    def __init__(self, parent):
+        self.root = tk.Toplevel(parent)
+        self.root.grab_set()
 
         # Konfigurasi window
         self.root.title("Login Dokter")
         self.root.geometry("500x500")
         self.root.configure(bg="white")
 
+        # koneksi to database
+        self.login_dao = Pasien()
         # Panggil fungsi
         self._configure_style()
         self._login_form()
@@ -90,6 +96,7 @@ class LoginDokter:
         self.password =ttk.Entry(
             self.main_frame,
             style="form.TEntry",
+            show="*",
             width=40
         )
         self.password.pack()
@@ -98,4 +105,34 @@ class LoginDokter:
         ttk.Button(
             self.main_frame,
             text="Login",
+            command=self.login_action
         ).pack(pady=20,padx=10)
+
+
+    # untuk logic ganti halaman 
+
+    def login_action(self):
+        username = self.username.get().strip()
+        password = self.password.get().strip()
+
+        if not username or not password:
+            messagebox.showwarning("username dan password wajib diisi",parent=self.root)
+            return
+        try:
+            # 4. PANGGIL FUNGSI CEK LOGIN DARI loginDAO.py (Baris 116 di fotomu)
+            # (Ganti 'verifikasi_login' sesuai nama def fungsi di dalam dao/loginDAO.py)
+            dokter = self.login_dao.cek_login_user(username, password)
+
+            if dokter:
+                messagebox.showinfo("Sukses", f"Selamat datang, {dokter.nama_dokter}!", parent=self.root)
+                self.root.destroy()              # Tutup jendela login
+                DashboardDokter(tk.Toplevel())   # Buka halaman dokter_menu.py
+            else:
+                messagebox.showerror("Gagal", "Username atau password salah!", parent=self.root)
+                self.username.delete(0, tk.END)
+                self.password.delete(0, tk.END)
+
+        except Exception as e:
+            messagebox.showerror("Error", f"Terjadi kesalahan:\n{e}", parent=self.root)
+            
+            self.password.delete(0, tk.END)

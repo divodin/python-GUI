@@ -1,5 +1,6 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
+from gui.login import LoginDokter
 
 
 class MainDashboard:
@@ -11,7 +12,8 @@ class MainDashboard:
 
         self.root.minsize(720, 650)
         self.root.configure(bg="#CBDCFF")
-
+        self.login_window = None
+        self.jumlah_antrean = 0
         # objek untuk antrian
         self._configure_styles()
         self._build_dashboard()
@@ -141,6 +143,7 @@ class MainDashboard:
             header,
             text="Login Dokter",
             style="Primary.TButton",
+            command=self.login_action
         )
         self.login_button.pack(side="right", anchor="e")
 
@@ -231,6 +234,7 @@ class MainDashboard:
             action_frame,
             text="Ambil Antrean",
             style="Secondary.TButton",
+            command=self.ambil_antrean
         )
         self.antrian_button.pack(side="left")
 
@@ -284,3 +288,29 @@ class MainDashboard:
         )
 
 
+#  kumpulan function action nanti harus dipindah ke folder controller
+
+    def login_action(self):
+        try:
+            if self.login_window is not None and self.login_window.root.winfo_exists():
+                self.login_window.root.lift()
+                self.login_window.root.focus()
+                return
+            from gui.login import LoginDokter
+            self.login_window = LoginDokter(self.root)   
+        except ImportError:
+            messagebox.showerror("error file login tidak ditemukan")
+        except Exception as e:
+            messagebox.showerror("Error", f"Gagal membuka halaman login:\n{e}")
+
+    def ambil_antrean(self):
+        try:
+            self.jumlah_antrean += 1
+            # Ubah self.label_hitung_antrian (bukan self.status_label_sekarang)
+            self.label_hitung_antrian.config(text=str(self.jumlah_antrean))
+
+            # mengatur format nomor
+            format_nomor = f"A-{self.jumlah_antrean:03d}"
+            self.tabel_antrean.insert("", "end", values=(format_nomor, "Menunggu"))
+        except Exception as e:
+            messagebox.showerror("Error", f"Antrian tidak bisa diambil:\n{e}")
