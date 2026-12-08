@@ -55,3 +55,30 @@ klinik_sehat/
 ├── main.py                 # File utama untuk menjalankan aplikasi
 ├── requirements.txt        # Daftar library Python yang dibutuhkan
 └── README.md
+```
+
+---
+
+## 🚀 Cara Menjalankan
+
+1. Install dependensi:
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+2. Sesuaikan koneksi MySQL di `config/database.py` (`DB_HOST`, `DB_USER`, `DB_PASSWORD`).
+
+3. Jalankan aplikasi:
+
+   ```bash
+   python main.py
+   ```
+
+4. Database, tabel, dan data awal dibuat otomatis saat aplikasi pertama kali dijalankan.
+
+**Akun dokter default** (dibuat otomatis jika tabel `dokter` masih kosong):
+
+| Username | Password   |
+| -------- | ---------- |
+| `admin`  | `admin123` |
