@@ -1,6 +1,6 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
-from gui.login import LoginDokter
+
 
 
 class MainDashboard:
@@ -297,7 +297,7 @@ class MainDashboard:
                 self.login_window.root.focus()
                 return
             from gui.login import LoginDokter
-            self.login_window = LoginDokter(self.root)   
+            self.login_window = LoginDokter(self.root, main_dashboard = self)   
         except ImportError:
             messagebox.showerror("error file login tidak ditemukan")
         except Exception as e:
@@ -306,11 +306,35 @@ class MainDashboard:
     def ambil_antrean(self):
         try:
             self.jumlah_antrean += 1
-            # Ubah self.label_hitung_antrian (bukan self.status_label_sekarang)
             self.label_hitung_antrian.config(text=str(self.jumlah_antrean))
 
-            # mengatur format nomor
             format_nomor = f"A-{self.jumlah_antrean:03d}"
             self.tabel_antrean.insert("", "end", values=(format_nomor, "Menunggu"))
         except Exception as e:
             messagebox.showerror("Error", f"Antrian tidak bisa diambil:\n{e}")
+    def panggil_antrean_berikutnya(self) -> str | None:
+        # 1. Jika masih ada yang statusnya "Sedang Dilayani", kembalikan nomor itu
+        for item in self.tabel_antrean.get_children():
+            nomor, status = self.tabel_antrean.item(item, "values")
+            if status == "Sedang Dilayani":
+                return nomor
+
+        # 2. Jika belum ada, panggil baris pertama yang statusnya "Menunggu"
+        for item in self.tabel_antrean.get_children():
+            nomor, status = self.tabel_antrean.item(item, "values")
+            if status == "Menunggu":
+                self.tabel_antrean.item(item, values=(nomor, "Sedang Dilayani"))
+                self.nomor_label_sekarang.config(text=nomor)
+                self.status_label_sekarang.config(text=f"Nomor {nomor} sedang diperiksa dokter")
+                return nomor
+
+        return None
+    def selesaikan_antrean_sekarang(self):
+        # Hapus baris yang berstatus "Sedang Dilayani" dari tabel antrean
+        for item in self.tabel_antrean.get_children():
+            nomor, status = self.tabel_antrean.item(item, "values")
+            if status == "Sedang Dilayani":
+                self.tabel_antrean.delete(item)
+                break
+
+        self.status_label_sekarang.config(text="belum ada antrean dipanggil")
