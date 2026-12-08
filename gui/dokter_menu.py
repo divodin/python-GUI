@@ -5,10 +5,13 @@ from dao.obatDAO import ObatDAO
 from dao.dokterDAO import DokterDao
 from model.pasien_model import ModelPasien
 from model.kunjungan import ModelKunjungan
+import qrcode
+from PIL import ImageTk
 
 class DashboardDokter:
-    def __init__(self,root ):
+    def __init__(self,root, main_dashboard = None ):
         self.root = root
+        self.main_dashboard = main_dashboard
         self.root.title("KLINIK SEHAT")
         self.root.geometry("1720x800")
         self.root.configure(bg="#F0F0F0")
@@ -21,6 +24,9 @@ class DashboardDokter:
         self.pasien_terpilih = None
         self.obat_terpilih = None
         self.id_dokter_login = 1
+        self.wajib_cetak_resep = False
+        self.data_resep_terakhir = None
+        self.qr_photo_ref = None
 
         self._configure_style()
         self._build_dashboard()
@@ -84,7 +90,8 @@ class DashboardDokter:
             header_frame,text="KLINIK SEHAT", font=("Arial",22,"bold"),background="#f0f0f0"
         ).pack(side="left")
         self.button_logout = ttk.Button(
-            header_frame,style="logout.TButton",text="LogOut",cursor="hand2"
+            header_frame,style="logout.TButton",text="LogOut",cursor="hand2",
+            command=self.logout_action
         )
         self.button_logout.pack(side="right")
 
@@ -123,7 +130,7 @@ class DashboardDokter:
             text="Jenis Kelamin"
         ).grid(row=1, column=0,sticky="ew",pady=6, padx=(10,0))
 
-        self.var_jk = tk.StringVar(value="laki-laki")
+        self.var_jk = tk.StringVar(value="L")
         jk_frame = ttk.Frame(left_group)
         jk_frame.grid(row=1, column=1, sticky="ew", pady=6, padx=(10,0))
 
@@ -254,7 +261,8 @@ class DashboardDokter:
             bg= "white",
             font=("Arial",12,"bold"),
             padx= 12,
-            pady=2,cursor="hand2"
+            pady=2,cursor="hand2",
+            command=self.cari_pasien
         )
         btn_cari_pasien.grid(row=0, column=1)
 
@@ -273,6 +281,7 @@ class DashboardDokter:
             show="headings",
             height=6
         )
+        self.tree_pasien.bind("<Double-1>", self.pilih_pasien_dari_tabel)
         lebar_kolom = [35, 110, 80, 85, 100, 120,100,140]
         for col, width in zip(cols_pasien, lebar_kolom):
             self.tree_pasien.heading(col, text=col)
@@ -331,7 +340,6 @@ class DashboardDokter:
             obat_input_frame, values=self.daftar_obat, 
             font=("Arial", 10),
             width=22,
-            postcommand=self.isi_combobox_obat
         )
         self.combo_obat.set("Nama Obat ...")
         self.combo_obat.bind("<FocusIn>", lambda e: self.clear_placeholder(self.combo_obat, "Nama Obat ..."))
@@ -390,6 +398,7 @@ class DashboardDokter:
         btn_panggil_pasien = tk.Button(
             btn_resep_frame, text="Panggil Pasien", bg="#2E7D32", fg="white",
             font=("Segoe UI", 9, "bold"), relief="flat", padx=12, pady=5, cursor="hand2",
+            command=self.panggil_pasien
         )
         btn_panggil_pasien.pack(side="left")
         # button tampilkan resep 
@@ -400,7 +409,8 @@ class DashboardDokter:
             fg="black",
             padx=12, 
             pady=4,
-            cursor="hand2"
+            cursor="hand2",
+            command=self.cetak_resep_qr
             
         )
         btn_cetak_resep.pack(side="right")
@@ -533,14 +543,29 @@ class DashboardDokter:
         # 6. Kirim semua ke DokterDao dalam 1 transaksi
         try:
             hasil = self.dokter_dao.simpan_pemeriksaan(pasien_obj, kunjungan_obj, daftar_obat)
+
+            if self.main_dashboard is not None and self.main_dashboard.root.winfo_exists():
+                self.main_dashboard.selesaikan_antrean_sekarang()
+
+            # Simpan data resep terakhir untuk dicetak jadi QR & aktifkan kunci antrean
+            self.data_resep_terakhir = {
+                "no_rm": hasil["no_rm"],
+                "id_resep": hasil["id_resep"],
+                "nama_pasien": nama,
+                "diagnosis": diagnosis,
+                "daftar_obat": daftar_obat
+            }
+            self.wajib_cetak_resep = True
+
             messagebox.showinfo(
                 "Berhasil",
-                f"Data pemeriksaan tersimpan!\nNo. RM: {hasil['no_rm']}"
+                f"Data pemeriksaan tersimpan!\nNo. RM: {hasil['no_rm']}\n\nSilakan klik 'cetak resep' sebelum memanggil pasien berikutnya.",
+                parent=self.root
             )
             self.reset_form()
+            self.cari_pasien()  # Refresh tabel pencarian pasien di kanan atas
         except Exception as e:
-            messagebox.showerror("Error Database", str(e))
-
+            messagebox.showerror("Error Database", str(e), parent=self.root)
     def reset_form(self):
         self.pasien_terpilih = None
         self.obat_terpilih = None
@@ -562,3 +587,185 @@ class DashboardDokter:
     def clear_placeholder(self, entry, placeholder):
         if entry.get() == placeholder:
             entry.delete(0, tk.END)
+
+    def panggil_pasien(self):
+        try:
+            if self.wajib_cetak_resep:
+                messagebox.showwarning(
+                    "Resep Belum Dicetak",
+                    "Silakan klik tombol 'cetak resep' terlebih dahulu sebelum memanggil pasien berikutnya!",
+                    parent=self.root
+                )
+                return
+
+            if self.main_dashboard is None or not self.main_dashboard.root.winfo_exists():
+                messagebox.showwarning("Info", "Dashboard antrean tidak terhubung atau sudah ditutup.", parent=self.root)
+                return
+
+            nomor = self.main_dashboard.panggil_antrean_berikutnya()
+            if nomor is None:
+                messagebox.showinfo("Info", "Tidak ada antrean yang menunggu.", parent=self.root)
+            else:
+                messagebox.showinfo("Panggil Pasien", f"Memanggil nomor antrean: {nomor}", parent=self.root)
+        except Exception as e:
+            messagebox.showerror("Error", f"Gagal memanggil pasien:\n{e}", parent=self.root)
+
+    def cari_pasien(self):
+        try:
+            keyword = self.entry_cari_pasien.get().strip()
+            self.data_pasien = self.dokter_dao.cari_pasien(keyword)
+
+            for item in self.tree_pasien.get_children():
+                self.tree_pasien.delete(item)
+
+            for row in self.data_pasien:
+                tgl_str = row["tanggal_lahir"].strftime("%d/%m/%Y") if row["tanggal_lahir"] else "-"
+                self.tree_pasien.insert(
+                    "",
+                    "end",
+                    iid=str(row["id_pasien"]),
+                    values=(
+                        row["no_rm"],
+                        row["nama_pasien"],
+                        row["jenis_kelamin"],
+                        tgl_str,
+                        row["no_hp"] or "-",
+                        row["alamat"] or "-",
+                        row["diagnosis"] or "-",
+                        row["keluhan"] or "-"
+                    )
+                )
+        except Exception as e:
+            messagebox.showerror("Error Pencarian", str(e), parent=self.root)
+
+    def pilih_pasien_dari_tabel(self, event=None):
+        selected = self.tree_pasien.focus()
+        if not selected:
+            return
+
+        data = next((p for p in self.data_pasien if str(p["id_pasien"]) == selected), None)
+        if not data:
+            return
+
+        # Simpan sebagai pasien_terpilih agar saat disimpan memakai id_pasien & no_rm yang sudah ada
+        tgl_str = data["tanggal_lahir"].strftime("%d/%m/%Y") if data["tanggal_lahir"] else "DD/MM/YYYY"
+        self.pasien_terpilih = ModelPasien(
+            id_pasien=data["id_pasien"],
+            no_rm=data["no_rm"],
+            nama=data["nama_pasien"],
+            jenis_kelamin=data["jenis_kelamin"],
+            tanggal_lahir=str(data["tanggal_lahir"]),
+            no_telepon=data["no_hp"] or "",
+            alamat=data["alamat"] or ""
+        )
+
+        # Isi form kiri secara otomatis
+        self.nama_pasien.delete(0, tk.END)
+        self.nama_pasien.insert(0, data["nama_pasien"])
+        self.var_jk.set(data["jenis_kelamin"])
+        self.tanggal_lahir.delete(0, tk.END)
+        self.tanggal_lahir.insert(0, tgl_str)
+        self.no_telepon.delete(0, tk.END)
+        self.no_telepon.insert(0, data["no_hp"] or "")
+        self.alamat_pasien.delete(0, tk.END)
+        self.alamat_pasien.insert(0, data["alamat"] or "")
+        self.entry_diagnosis.delete("1.0", tk.END)
+        self.entry_keluhan.delete("1.0", tk.END)
+
+    def cetak_resep_qr(self):
+        if not self.data_resep_terakhir:
+            messagebox.showinfo("Info", "Belum ada data pemeriksaan yang disimpan untuk dicetak.", parent=self.root)
+            return
+
+        data = self.data_resep_terakhir
+        daftar_obat = data["daftar_obat"]
+
+        # Susun isi teks di dalam QR Code
+        if daftar_obat:
+            list_obat_teks = "\n".join(
+                f"- {o['nama_obat']} ({o['jumlah']} {o['satuan']}) | {o['dosis']}"
+                for o in daftar_obat
+            )
+        else:
+            list_obat_teks = "- Tanpa resep obat"
+
+        isi_qr = (
+            f"KLINIK SEHAT\n"
+            f"No. RM : {data['no_rm']}\n"
+            f"ID Resep: {data['id_resep'] or '-'}\n"
+            f"Pasien : {data['nama_pasien']}\n"
+            f"Diagnosis: {data['diagnosis']}\n"
+            f"Resep Obat:\n{list_obat_teks}"
+        )
+
+        # Generate gambar QR Code
+        qr = qrcode.QRCode(version=1, box_size=7, border=2)
+        qr.add_data(isi_qr)
+        qr.make(fit=True)
+        img_qr = qr.make_image(fill_color="black", back_color="white").resize((240, 240))
+        self.qr_photo_ref = ImageTk.PhotoImage(img_qr)
+
+        # Buka kunci antrean setelah resep dicetak
+        self.wajib_cetak_resep = False
+
+        # Tampilkan popup jendela QR Resep
+        popup = tk.Toplevel(self.root)
+        popup.title(f"Resep QR - {data['no_rm']}")
+        popup.geometry("380x480")
+        popup.configure(bg="white")
+        popup.transient(self.root)
+        popup.grab_set()
+
+        tk.Label(popup, text="RESEP ELEKTRONIK (QR)", font=("Arial", 14, "bold"), bg="white", fg="#00779E").pack(pady=(15, 5))
+        tk.Label(popup, text=f"{data['no_rm']} - {data['nama_pasien']}", font=("Arial", 11, "bold"), bg="white").pack()
+
+        lbl_qr = tk.Label(popup, image=self.qr_photo_ref, bg="white")
+        lbl_qr.pack(pady=12)
+
+        tk.Label(
+            popup,
+            text=list_obat_teks,
+            font=("Consolas", 9),
+            bg="#F8FAFC",
+            justify="left",
+            padx=10,
+            pady=8,
+            relief="groove"
+        ).pack(fill="x", padx=20, pady=(0, 15))
+
+        tk.Button(
+            popup,
+            text="Selesai & Tutup",
+            bg="#2E7D32",
+            fg="white",
+            font=("Segoe UI", 10, "bold"),
+            relief="flat",
+            padx=20,
+            pady=6,
+            cursor="hand2",
+            command=popup.destroy
+        ).pack()
+
+    def logout_action(self):
+        # Peringatkan jika ada resep yang belum dicetak sebelum logout
+        if getattr(self, "wajib_cetak_resep", False):
+            lanjut = messagebox.askyesno(
+                "Resep Belum Dicetak",
+                "Resep pemeriksaan terakhir belum dicetak.\nTetap ingin logout?",
+                parent=self.root
+            )
+            if not lanjut:
+                return
+        else:
+            konfirmasi = messagebox.askyesno(
+                "Konfirmasi Logout",
+                "Apakah Anda yakin ingin keluar dari sesi dokter?",
+                parent=self.root
+            )
+            if not konfirmasi:
+                return
+
+        self.root.destroy()
+        if self.main_dashboard is not None and self.main_dashboard.root.winfo_exists():
+            self.main_dashboard.root.lift()
+            self.main_dashboard.root.focus()

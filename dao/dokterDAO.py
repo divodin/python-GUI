@@ -97,3 +97,35 @@ class DokterDao:
                 cursor.close()
             if koneksi and koneksi.is_connected():
                 koneksi.close()
+
+    def cari_pasien(self, keyword: str) -> list[dict]:
+        koneksi = None
+        cursor = None
+        try:
+            koneksi = self.db._getConnection()
+            cursor = koneksi.cursor(dictionary=True, buffered=True)
+            query = """
+                SELECT 
+                    p.id_pasien,
+                    p.no_rm,
+                    p.nama_pasien,
+                    p.jenis_kelamin,
+                    p.tanggal_lahir,
+                    p.no_hp,
+                    p.alamat,
+                    (SELECT k.diagnosis FROM kunjungan k WHERE k.id_pasien = p.id_pasien ORDER BY k.tanggal_kunjungan DESC LIMIT 1) AS diagnosis,
+                    (SELECT k.keluhan FROM kunjungan k WHERE k.id_pasien = p.id_pasien ORDER BY k.tanggal_kunjungan DESC LIMIT 1) AS keluhan
+                FROM pasien p
+                WHERE p.nama_pasien LIKE %s OR p.no_rm LIKE %s
+                ORDER BY p.id_pasien DESC
+            """
+            param = f"%{keyword}%"
+            cursor.execute(query, (param, param))
+            return cursor.fetchall()
+        except Error as e:
+            raise Exception(f"Gagal mencari data pasien: {e}")
+        finally:
+            if cursor:
+                cursor.close()
+            if koneksi and koneksi.is_connected():
+                koneksi.close()

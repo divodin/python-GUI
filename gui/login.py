@@ -5,12 +5,15 @@ from dao.loginDAO import Pasien
 from gui.dokter_menu import DashboardDokter
 
 
+
+
 class LoginDokter:
 
     # 1. Inisialisasi aplikasi
-    def __init__(self, parent):
+    def __init__(self, parent,main_dashboard=None):
         self.root = tk.Toplevel(parent)
         self.root.grab_set()
+        self.main_dashboard = main_dashboard
 
         # Konfigurasi window
         self.root.title("Login Dokter")
@@ -126,7 +129,7 @@ class LoginDokter:
             if dokter:
                 messagebox.showinfo("Sukses", f"Selamat datang, {dokter.nama_dokter}!", parent=self.root)
                 self.root.destroy()              # Tutup jendela login
-                DashboardDokter(tk.Toplevel())   # Buka halaman dokter_menu.py
+                DashboardDokter(tk.Toplevel(),main_dashboard=self.main_dashboard)   # Buka halaman dokter_menu.py
             else:
                 messagebox.showerror("Gagal", "Username atau password salah!", parent=self.root)
                 self.username.delete(0, tk.END)
