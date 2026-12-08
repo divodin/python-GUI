@@ -1,4 +1,7 @@
+from uuid import uuid4
+
 from mysql.connector import Error
+
 from model.pasien_model import ModelPasien
 from model.kunjungan import ModelKunjungan
 from config.database import Database
@@ -23,24 +26,29 @@ class DokterDao:
             koneksi.start_transaction()
 
             # 1. Cek apakah pasien sudah ada
-            query_cek = "SELECT id_pasien, no_rm FROM pasien WHERE id_pasien = %s OR no_rm = %s LIMIT 1"
-            cursor.execute(query_cek, (pasien.id_pasien, pasien.no_rm))
-            pasien_ada = cursor.fetchone()
+            pasien_ada = None
+            if pasien.id_pasien or pasien.no_rm:
+                query_cek = (
+                    "SELECT id_pasien, no_rm FROM pasien "
+                    "WHERE id_pasien = %s OR no_rm = %s LIMIT 1"
+                )
+                cursor.execute(query_cek, (pasien.id_pasien, pasien.no_rm))
+                pasien_ada = cursor.fetchone()
 
             if pasien_ada:
                 id_pasien = pasien_ada["id_pasien"]
                 no_rm_final = pasien_ada["no_rm"]
             else:
-                cursor.execute("SELECT COALESCE(MAX(id_pasien), 0) + 1 AS next_id FROM pasien")
-                next_id = int(cursor.fetchone()["next_id"])
-                no_rm_final = f"RM-{next_id:04d}"
+                # no_rm sementara agar kolom NOT NULL UNIQUE tetap terpenuhi,
+                # lalu diganti nomor rekam medis asli setelah id_pasien didapat.
+                no_rm_sementara = f"TMP-{uuid4().hex[:12]}"
 
                 query_add = """
                     INSERT INTO pasien (no_rm, nama_pasien, tanggal_lahir, jenis_kelamin, alamat, no_hp)
                     VALUES (%s, %s, %s, %s, %s, %s)
                 """
                 cursor.execute(query_add, (
-                    no_rm_final,
+                    no_rm_sementara,
                     pasien.nama,
                     pasien.tanggal_lahir,
                     pasien.jenis_kelamin,
@@ -48,6 +56,21 @@ class DokterDao:
                     pasien.no_telepon
                 ))
                 id_pasien = cursor.lastrowid
+
+                # no_rm diturunkan dari id_pasien supaya tidak bentrok
+                # walaupun ada baris yang pernah dihapus.
+                no_rm_final = f"RM-{id_pasien:04d}"
+                cursor.execute(
+                    "SELECT id_pasien FROM pasien WHERE no_rm = %s AND id_pasien <> %s LIMIT 1",
+                    (no_rm_final, id_pasien)
+                )
+                if cursor.fetchone():
+                    no_rm_final = f"RM-{id_pasien:04d}-{id_pasien}"
+
+                cursor.execute(
+                    "UPDATE pasien SET no_rm = %s WHERE id_pasien = %s",
+                    (no_rm_final, id_pasien)
+                )
 
             # 2. Input ke tabel kunjungan memakai objek ModelKunjungan
             query_kunjungan = """
@@ -69,14 +92,35 @@ class DokterDao:
                 cursor.execute(query_resep, (id_kunjungan,))
                 id_resep = cursor.lastrowid
 
-                query_detail = """
-                    INSERT INTO detail_resep (id_resep, id_obat)
-                    VALUES (%s, %s)
-                """
+                # Satu obat hanya boleh muncul sekali per resep (UNIQUE id_resep, id_obat)
+                gabungan_obat = {}
                 for item in daftar_obat:
+                    id_obat = int(item["id_obat"])
+                    if id_obat in gabungan_obat:
+                        gabungan_obat[id_obat]["jumlah"] += int(item.get("jumlah") or 1)
+                    else:
+                        gabungan_obat[id_obat] = {
+                            "dosis": item.get("dosis") or "-",
+                            "frekuensi": item.get("frekuensi") or "-",
+                            "durasi_hari": item.get("durasi_hari"),
+                            "jumlah": int(item.get("jumlah") or 1),
+                            "aturan_pakai": item.get("aturan_pakai")
+                        }
+
+                query_detail = """
+                    INSERT INTO detail_resep
+                        (id_resep, id_obat, dosis, frekuensi, durasi_hari, jumlah, aturan_pakai)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                """
+                for id_obat, detail in gabungan_obat.items():
                     cursor.execute(query_detail, (
                         id_resep,
-                        item["id_obat"]
+                        id_obat,
+                        detail["dosis"],
+                        detail["frekuensi"],
+                        detail["durasi_hari"],
+                        detail["jumlah"],
+                        detail["aturan_pakai"]
                     ))
 
             koneksi.commit()
@@ -91,6 +135,11 @@ class DokterDao:
             if koneksi and koneksi.is_connected():
                 koneksi.rollback()
             raise Exception(f"Gagal memproses data pasien: {e}")
+
+        except Exception:
+            if koneksi and koneksi.is_connected():
+                koneksi.rollback()
+            raise
 
         finally:
             if cursor:

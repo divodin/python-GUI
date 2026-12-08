@@ -5,8 +5,8 @@ class Database :
     # konfigurasi database
     DB_HOST = "localhost"
     DB_PORT = 3306
-    DB_USER = "rizal"
-    DB_PASSWORD = "rizal2404"
+    DB_USER = "root"
+    DB_PASSWORD = ""
     DB_NAME = "klinikberobat"
 
 

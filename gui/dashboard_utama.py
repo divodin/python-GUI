@@ -292,14 +292,22 @@ class MainDashboard:
 
     def login_action(self):
         try:
-            if self.login_window is not None and self.login_window.root.winfo_exists():
-                self.login_window.root.lift()
-                self.login_window.root.focus()
-                return
+            if self.login_window is not None:
+                try:
+                    masih_terbuka = bool(self.login_window.root.winfo_exists())
+                except tk.TclError:
+                    masih_terbuka = False
+
+                if masih_terbuka:
+                    self.login_window.root.lift()
+                    self.login_window.root.focus()
+                    return
+                self.login_window = None
+
             from gui.login import LoginDokter
-            self.login_window = LoginDokter(self.root, main_dashboard = self)   
+            self.login_window = LoginDokter(self.root, main_dashboard = self)
         except ImportError:
-            messagebox.showerror("error file login tidak ditemukan")
+            messagebox.showerror("Error", "File login tidak ditemukan.")
         except Exception as e:
             messagebox.showerror("Error", f"Gagal membuka halaman login:\n{e}")
 
@@ -337,4 +345,5 @@ class MainDashboard:
                 self.tabel_antrean.delete(item)
                 break
 
+        self.nomor_label_sekarang.config(text="-")
         self.status_label_sekarang.config(text="belum ada antrean dipanggil")

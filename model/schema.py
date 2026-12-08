@@ -148,6 +148,8 @@ class DatabaseSchema:
             for query in daftar_tabel:
                 cursor.execute(query)
 
+            self._isi_data_awal(cursor)
+
             koneksi.commit()
 
             print("Schema database berhasil diperiksa.")
@@ -163,3 +165,38 @@ class DatabaseSchema:
 
             if koneksi and koneksi.is_connected():
                 koneksi.close()
+
+    def _isi_data_awal(self, cursor):
+        """Isi data minimal agar aplikasi bisa langsung dipakai pada database baru."""
+
+        # Akun dokter default (hanya dibuat jika tabel dokter masih kosong)
+        cursor.execute("SELECT COUNT(*) AS jumlah FROM dokter")
+        if cursor.fetchone()[0] == 0:
+            cursor.execute(
+                """
+                INSERT INTO dokter (nama_dokter, username, password)
+                VALUES (%s, %s, %s)
+                """,
+                ("dr. Admin", "admin", "admin123")
+            )
+            print("Akun dokter default dibuat -> username: admin | password: admin123")
+
+        # Contoh data obat (hanya dibuat jika tabel obat masih kosong)
+        cursor.execute("SELECT COUNT(*) AS jumlah FROM obat")
+        if cursor.fetchone()[0] == 0:
+            contoh_obat = [
+                ("OBT-001", "Paracetamol", "Tablet", "500 mg"),
+                ("OBT-002", "Amoxicillin", "Kapsul", "500 mg"),
+                ("OBT-003", "Ibuprofen", "Tablet", "400 mg"),
+                ("OBT-004", "Cetirizine", "Tablet", "10 mg"),
+                ("OBT-005", "Oralit", "Sachet", "200 ml"),
+                ("OBT-006", "Ambroxol", "Sirup", "15 mg/5 ml"),
+            ]
+            cursor.executemany(
+                """
+                INSERT INTO obat (kode_obat, nama_obat, satuan, dosis)
+                VALUES (%s, %s, %s, %s)
+                """,
+                contoh_obat
+            )
+            print("Contoh data obat berhasil ditambahkan.")
