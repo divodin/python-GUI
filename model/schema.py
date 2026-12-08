@@ -47,8 +47,9 @@ class DatabaseSchema:
                 kode_obat VARCHAR(30) NOT NULL UNIQUE,
                 nama_obat VARCHAR(100) NOT NULL,
                 satuan VARCHAR(30) NOT NULL,
-                dosis varchar(50),
+                dosis VARCHAR(50),
                 status_aktif TINYINT(1) DEFAULT 1,
+
                 INDEX idx_obat_nama (nama_obat)
             ) ENGINE=InnoDB
             """,
@@ -83,8 +84,8 @@ class DatabaseSchema:
                 INDEX idx_kunjungan_dokter_tanggal
                     (id_dokter, tanggal_kunjungan),
 
-                INDEX idx_kunjungan_tanggal_status
-                    (tanggal_kunjungan, status)
+                INDEX idx_kunjungan_tanggal
+                    (tanggal_kunjungan)
             ) ENGINE=InnoDB
             """,
 
@@ -116,7 +117,7 @@ class DatabaseSchema:
                 id_obat BIGINT UNSIGNED NOT NULL,
 
                 dosis VARCHAR(100) NOT NULL,
-                frekuensi VARCHAR(100) NOT NULL,
+                frekuensi VARCHAR(100) DEFAULT '-',
                 durasi_hari SMALLINT UNSIGNED,
                 jumlah DECIMAL(10,2) NOT NULL,
                 aturan_pakai VARCHAR(255),
