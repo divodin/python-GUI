@@ -1,7 +1,7 @@
 
 import tkinter as tk
 from tkinter import ttk, messagebox
-from dao.loginDAO import Pasien
+from dao.loginDAO import LoginDAO
 from gui.dokter_menu import DashboardDokter
 
 
@@ -12,6 +12,7 @@ class LoginDokter:
     # 1. Inisialisasi aplikasi
     def __init__(self, parent,main_dashboard=None):
         self.root = tk.Toplevel(parent)
+        self.root.transient(parent)
         self.root.grab_set()
         self.main_dashboard = main_dashboard
 
@@ -21,10 +22,16 @@ class LoginDokter:
         self.root.configure(bg="white")
 
         # koneksi to database
-        self.login_dao = Pasien()
+        self.login_dao = LoginDAO()
         # Panggil fungsi
         self._configure_style()
         self._login_form()
+        self.root.protocol("WM_DELETE_WINDOW", self._tutup)    # lepas referensi saat ditutup
+
+    def _tutup(self):
+        if self.main_dashboard is not None:
+            self.main_dashboard.login_window = None
+        self.root.destroy()
 
     # 2. Mengatur tampilan
     def _configure_style(self):
@@ -119,17 +126,31 @@ class LoginDokter:
         password = self.password.get().strip()
 
         if not username or not password:
-            messagebox.showwarning("username dan password wajib diisi",parent=self.root)
+            messagebox.showwarning(
+                "Data Belum Lengkap",
+                "Username dan password wajib diisi!",
+                parent=self.root
+            )
             return
         try:
-            # 4. PANGGIL FUNGSI CEK LOGIN DARI loginDAO.py (Baris 116 di fotomu)
-            # (Ganti 'verifikasi_login' sesuai nama def fungsi di dalam dao/loginDAO.py)
             dokter = self.login_dao.cek_login_user(username, password)
 
             if dokter:
                 messagebox.showinfo("Sukses", f"Selamat datang, {dokter.nama_dokter}!", parent=self.root)
-                self.root.destroy()              # Tutup jendela login
-                DashboardDokter(tk.Toplevel(),main_dashboard=self.main_dashboard)   # Buka halaman dokter_menu.py
+
+                # Buat dashboard dokter dulu (parent = window dashboard utama),
+                # baru tutup jendela login agar aplikasi tidak ikut tertutup.
+                induk = self.main_dashboard.root if self.main_dashboard else self.root.master
+                dashboard_root = tk.Toplevel(induk)
+                DashboardDokter(
+                    dashboard_root,
+                    main_dashboard=self.main_dashboard,
+                    dokter=dokter
+                )
+
+                if self.main_dashboard is not None:
+                    self.main_dashboard.login_window = None
+                self.root.destroy()
             else:
                 messagebox.showerror("Gagal", "Username atau password salah!", parent=self.root)
                 self.username.delete(0, tk.END)

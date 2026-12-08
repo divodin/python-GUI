@@ -9,7 +9,7 @@ import qrcode
 from PIL import ImageTk
 
 class DashboardDokter:
-    def __init__(self,root, main_dashboard = None ):
+    def __init__(self, root, main_dashboard = None, dokter = None):
         self.root = root
         self.main_dashboard = main_dashboard
         self.root.title("KLINIK SEHAT")
@@ -23,7 +23,8 @@ class DashboardDokter:
         self.daftar_obat =[]
         self.pasien_terpilih = None
         self.obat_terpilih = None
-        self.id_dokter_login = 1
+        self.dokter = dokter
+        self.id_dokter_login = dokter.id_dokter if dokter is not None else 1
         self.wajib_cetak_resep = False
         self.data_resep_terakhir = None
         self.qr_photo_ref = None
@@ -290,11 +291,17 @@ class DashboardDokter:
         # membuat scroll pasien 
         scroll_y_pasien = ttk.Scrollbar(
             tree_pasien_frame,
-            orient="vertical"
+            orient="vertical",
+            command=self.tree_pasien.yview
         )
         scroll_x_pasien = ttk.Scrollbar(
             tree_pasien_frame,
-            orient="horizontal"
+            orient="horizontal",
+            command=self.tree_pasien.xview
+        )
+        self.tree_pasien.configure(
+            yscrollcommand=scroll_y_pasien.set,
+            xscrollcommand=scroll_x_pasien.set
         )
 
         self.tree_pasien.grid(row=0, column=0, sticky="nsew")
@@ -380,7 +387,8 @@ class DashboardDokter:
         for col, width in zip(cols_resep, [180, 70, 80, 160]):
             self.tree_resep.heading(col, text=col)
             self.tree_resep.column(col, width=width)
-        scroll_y_resep = ttk.Scrollbar(tree_resep_frame, orient="vertical")
+        scroll_y_resep = ttk.Scrollbar(tree_resep_frame, orient="vertical", command=self.tree_resep.yview)
+        self.tree_resep.configure(yscrollcommand=scroll_y_resep.set)
         self.tree_resep.grid(row=0, column=0, sticky="nsew")
         scroll_y_resep.grid(row=0, column=1, sticky="ns")
 
@@ -418,7 +426,11 @@ class DashboardDokter:
 
     #  fungsi button dan isian 
     def isi_combobox_obat(self):
-        self.daftar_obat = self.obat_dao.get_all_obat()
+        try:
+            self.daftar_obat = self.obat_dao.get_all_obat()
+        except Exception as e:
+            self.daftar_obat = []
+            messagebox.showerror("Error Database", f"Gagal memuat data obat:\n{e}", parent=self.root)
         nama_saja = [obat.nama_obat for obat in self.daftar_obat]
         self.combo_obat["values"] = nama_saja
 
@@ -428,7 +440,11 @@ class DashboardDokter:
         if not keyword or keyword == "Nama Obat ...":
             self.isi_combobox_obat()
         else:
-            self.daftar_obat = self.obat_dao.search_obat(keyword)
+            try:
+                self.daftar_obat = self.obat_dao.search_obat(keyword)
+            except Exception as e:
+                messagebox.showerror("Error Database", f"Gagal mencari obat:\n{e}", parent=self.root)
+                return
             self.combo_obat["values"] = [obat.nama_obat for obat in self.daftar_obat]
 
         if not self.daftar_obat:
@@ -465,7 +481,17 @@ class DashboardDokter:
 
         obat = self.obat_terpilih
         item_id = str(obat.id_obat)
-        jumlah_baru = int(self.spin_jumlah.get())
+
+        try:
+            jumlah_baru = int(self.spin_jumlah.get())
+        except ValueError:
+            messagebox.showwarning("Peringatan", "Jumlah obat harus berupa angka!", parent=self.root)
+            return
+
+        if jumlah_baru < 1:
+            messagebox.showwarning("Peringatan", "Jumlah obat minimal 1!", parent=self.root)
+            return
+
         jenis = self.combo_jenis.get()
 
         if self.tree_resep.exists(item_id):
@@ -473,14 +499,14 @@ class DashboardDokter:
             jumlah_total = int(data_lama[1]) + jumlah_baru
             self.tree_resep.item(
                 item_id,
-                values=(obat.nama_obat, jumlah_total, jenis, obat.dosis)
+                values=(obat.nama_obat, jumlah_total, jenis, obat.dosis or "-")
             )
         else:
             self.tree_resep.insert(
                 "",
                 tk.END,
                 iid=item_id,
-                values=(obat.nama_obat, jumlah_baru, jenis, obat.dosis)
+                values=(obat.nama_obat, jumlah_baru, jenis, obat.dosis or "-")
             )
 
         # Reset pilihan & kembalikan daftar lengkap obat untuk input berikutnya
@@ -504,11 +530,14 @@ class DashboardDokter:
             return
 
         # 3. Konversi format tanggal DD/MM/YYYY -> YYYY-MM-DD (format DATE MySQL)
-        try:
-            tgl_mysql = datetime.strptime(tgl_raw, "%d/%m/%Y").strftime("%Y-%m-%d")
-        except ValueError:
-            messagebox.showerror("Format Salah", "Tanggal lahir harus berformat DD/MM/YYYY (contoh: 15/08/2000)")
-            return
+        if not tgl_raw or tgl_raw == "DD/MM/YYYY":
+            tgl_mysql = None
+        else:
+            try:
+                tgl_mysql = datetime.strptime(tgl_raw, "%d/%m/%Y").strftime("%Y-%m-%d")
+            except ValueError:
+                messagebox.showerror("Format Salah", "Tanggal lahir harus berformat DD/MM/YYYY (contoh: 15/08/2000)")
+                return
 
         # 4. Ambil semua obat yang sudah ditambahkan ke tabel self.tree_resep
         daftar_obat = []
@@ -570,7 +599,7 @@ class DashboardDokter:
         self.pasien_terpilih = None
         self.obat_terpilih = None
         self.nama_pasien.delete(0, tk.END)
-        self.var_jk.set("laki-laki")
+        self.var_jk.set("L")
         self.tanggal_lahir.delete(0, tk.END)
         self.tanggal_lahir.insert(0, "DD/MM/YYYY")
         self.no_telepon.delete(0, tk.END)
@@ -654,7 +683,7 @@ class DashboardDokter:
             no_rm=data["no_rm"],
             nama=data["nama_pasien"],
             jenis_kelamin=data["jenis_kelamin"],
-            tanggal_lahir=str(data["tanggal_lahir"]),
+            tanggal_lahir=tgl_str,
             no_telepon=data["no_hp"] or "",
             alamat=data["alamat"] or ""
         )
